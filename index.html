@@ -123,7 +123,15 @@
 <div class="app">
   <div class="card">
 
-    <div id="screen-welcome">
+    <div id="screen-profile-picker" class="hidden">
+      <h1>מילון בדרך</h1>
+      <p>בחרו משתמש קיים כדי להמשיך מאיפה שהפסקתם, או הוסיפו משתמש חדש למכשיר הזה. לכל משתמש יש התקדמות, הישגים ורמה נפרדים.</p>
+      <div id="profile-list" style="margin-bottom:18px;"></div>
+      <div class="field"><label>שם משתמש חדש</label><input type="text" id="new-profile-name" placeholder="למשל: דניאל" onkeydown="if(event.key==='Enter'){event.preventDefault(); createNewProfile();}"></div>
+      <button class="btn" onclick="createNewProfile()">הוסף משתמש והתחל</button>
+    </div>
+
+    <div id="screen-welcome" class="hidden">
       <h1>מילון בדרך</h1>
       <p>לומדים אנגלית בקצב שלכם — קודם נכיר אתכם, אחר כך נבין איפה אתם עומדים, ואז נתאים לכם תרגול.</p>
       <button class="btn" onclick="showScreen('screen-profile')">בואו נתחיל</button>
@@ -218,6 +226,7 @@
           <div class="icon">🤖</div>
         </div>
       </div>
+      <button class="link-small" onclick="switchUser()">החלף משתמש</button>
       <button class="link-small" onclick="restartAll()">איפוס התקדמות ובדיקת רמה מחדש</button>
     </div>
 
@@ -455,8 +464,8 @@
       <div id="ai-unavailable" class="hidden feedback-box" style="margin-bottom:14px;"></div>
 
       <div id="ai-fallback" class="hidden">
-        <h3 style="margin-bottom:6px;">📖 מילון מקומי (בלי אינטרנט/AI)</h3>
-        <p style="margin-bottom:10px;">כתבו מילה באנגלית או בעברית מתוך 465 המילים שבאפליקציה, ותקבלו תרגום, דוגמה — ואם טעיתם קצת באיות, הצעה למילה הכי דומה.</p>
+        <h3 style="margin-bottom:6px;">📖 מילון מקומי (בלי AI)</h3>
+        <p style="margin-bottom:10px;">כתבו מילה באנגלית או בעברית. אם היא מתוך 465 המילים שבאפליקציה — תקבלו תרגום ודוגמה מיד. אם לא, האפליקציה תנסה לחפש תרגום אונליין (דורש חיבור לאינטרנט, לא ל-AI), ותוכלו לשמור אותה למילון האישי שלכם לפעם הבאה — או להוסיף תרגום בעצמכם.</p>
         <div class="field" style="margin-bottom:8px;">
           <input type="text" id="fallback-word-input" placeholder="כתבו מילה באנגלית או בעברית..." dir="auto" style="font-family:'Assistant',sans-serif;" onkeydown="if(event.key==='Enter'){event.preventDefault(); fallbackDictLookup();}">
         </div>
@@ -1091,11 +1100,26 @@ const QUIZ_SETS = {
 };
 
 /* ---------- מצב ופרסיסטנטיות ---------- */
-const STORAGE_KEY = "milon-baderech-progress-v2";
-function loadState() {
-  const defaults = { profile:{name:"",age:""}, level:null, tier:null, mastered:{}, categoryStats:{}, highscores:{speed:0,spelling:0,matchingBestMoves:null,listening:0,sentence:0,opposites:0}, streak:0, lastVisit:null, badgesSeen:[] };
+const LEGACY_STATE_KEY = "milon-baderech-progress-v2";
+const PROFILES_KEY = "milon-baderech-profiles-v1";
+const ACTIVE_PROFILE_KEY = "milon-baderech-active-profile-v1";
+
+function stateKeyForProfile(id) { return LEGACY_STATE_KEY + ':' + id; }
+
+function loadProfilesList() {
+  try { return JSON.parse(localStorage.getItem(PROFILES_KEY)) || []; } catch(e) { return []; }
+}
+function saveProfilesList(list) { try { localStorage.setItem(PROFILES_KEY, JSON.stringify(list)); } catch(e) {} }
+function getActiveProfileId() { try { return localStorage.getItem(ACTIVE_PROFILE_KEY) || null; } catch(e) { return null; } }
+function setActiveProfileId(id) { try { localStorage.setItem(ACTIVE_PROFILE_KEY, id || ''); } catch(e) {} }
+
+function defaultState() {
+  return { profile:{name:"",age:""}, level:null, tier:null, mastered:{}, categoryStats:{}, highscores:{speed:0,spelling:0,matchingBestMoves:null,listening:0,sentence:0,opposites:0}, streak:0, lastVisit:null, badgesSeen:[] };
+}
+function loadState(id) {
+  const defaults = defaultState();
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(stateKeyForProfile(id));
     if (raw) {
       const loaded = JSON.parse(raw);
       return Object.assign({}, defaults, loaded, { highscores: Object.assign({}, defaults.highscores, loaded.highscores || {}) });
@@ -1103,8 +1127,101 @@ function loadState() {
   } catch(e) {}
   return defaults;
 }
-function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch(e) {} }
-let state = loadState();
+function saveState() {
+  if (!currentProfileId) return;
+  try { localStorage.setItem(stateKeyForProfile(currentProfileId), JSON.stringify(state)); } catch(e) {}
+}
+let currentProfileId = null;
+let state = defaultState();
+
+function migrateLegacyStateIfNeeded() {
+  if (loadProfilesList().length > 0) return;
+  try {
+    const legacyRaw = localStorage.getItem(LEGACY_STATE_KEY);
+    if (!legacyRaw) return;
+    const legacyState = JSON.parse(legacyRaw);
+    const id = 'p_' + Date.now();
+    const name = (legacyState.profile && legacyState.profile.name) || 'המשתמש הראשון';
+    localStorage.setItem(stateKeyForProfile(id), legacyRaw);
+    saveProfilesList([{ id, name }]);
+    setActiveProfileId(id);
+  } catch(e) {}
+}
+
+function escapeHtmlText(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+function renderProfilePicker() {
+  const profiles = loadProfilesList();
+  const list = document.getElementById('profile-list');
+  list.innerHTML = '';
+  if (profiles.length === 0) {
+    const p = document.createElement('p');
+    p.style.opacity = '.7';
+    p.textContent = 'עדיין אין משתמשים שמורים במכשיר הזה.';
+    list.appendChild(p);
+    return;
+  }
+  profiles.forEach(p => {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex; align-items:center; gap:10px; margin-bottom:10px;';
+    const btn = document.createElement('div');
+    btn.className = 'module-card';
+    btn.style.cssText = 'flex:1; cursor:pointer;';
+    btn.innerHTML = '<div class="txt"><div class="title">' + escapeHtmlText(p.name) + '</div></div>';
+    btn.onclick = () => selectProfile(p.id);
+    const delBtn = document.createElement('button');
+    delBtn.textContent = '🗑️';
+    delBtn.title = 'מחיקת משתמש';
+    delBtn.style.cssText = 'flex:0 0 auto; background:none; border:none; font-size:1.3rem; cursor:pointer;';
+    delBtn.onclick = (e) => { e.stopPropagation(); deleteProfile(p.id); };
+    row.appendChild(btn); row.appendChild(delBtn);
+    list.appendChild(row);
+  });
+}
+
+function selectProfile(id) {
+  currentProfileId = id;
+  setActiveProfileId(id);
+  state = loadState(id);
+  updateStreak();
+  if (state.level) { goHome(); } else { showScreen('screen-welcome'); }
+}
+
+function createNewProfile() {
+  const nameInput = document.getElementById('new-profile-name');
+  const name = nameInput.value.trim();
+  if (!name) { alert('כדי להוסיף משתמש חדש, כתבו קודם שם.'); return; }
+  const profiles = loadProfilesList();
+  const id = 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
+  profiles.push({ id, name });
+  saveProfilesList(profiles);
+  nameInput.value = '';
+  currentProfileId = id;
+  setActiveProfileId(id);
+  state = loadState(id);
+  state.profile.name = name;
+  saveState();
+  updateStreak();
+  const nameField = document.getElementById('profile-name');
+  if (nameField) nameField.value = name;
+  showScreen('screen-profile');
+}
+
+function deleteProfile(id) {
+  const profiles = loadProfilesList();
+  const p = profiles.find(x => x.id === id);
+  if (!p) return;
+  if (!confirm('למחוק את המשתמש "' + p.name + '"? כל ההתקדמות שלו תימחק לצמיתות מהמכשיר הזה.')) return;
+  saveProfilesList(profiles.filter(x => x.id !== id));
+  try { localStorage.removeItem(stateKeyForProfile(id)); } catch(e) {}
+  if (getActiveProfileId() === id) { setActiveProfileId(''); currentProfileId = null; }
+  renderProfilePicker();
+}
+
+function switchUser() {
+  renderProfilePicker();
+  showScreen('screen-profile-picker');
+}
 
 function todayStr() { return new Date().toISOString().slice(0,10); }
 function updateStreak() {
@@ -1134,8 +1251,18 @@ function showScreen(id) {
 }
 
 window.onload = function() {
-  updateStreak();
-  if (state.level) { goHome(); } else { showScreen('screen-welcome'); }
+  migrateLegacyStateIfNeeded();
+  const profiles = loadProfilesList();
+  const activeId = getActiveProfileId();
+  if (activeId && profiles.some(p => p.id === activeId)) {
+    currentProfileId = activeId;
+    state = loadState(activeId);
+    updateStreak();
+    if (state.level) { goHome(); } else { showScreen('screen-welcome'); }
+  } else {
+    renderProfilePicker();
+    showScreen('screen-profile-picker');
+  }
 };
 
 function saveProfileAndContinue() {
@@ -1898,7 +2025,111 @@ function levenshteinDistance(a, b) {
   return dp[m][n];
 }
 
-function fallbackDictLookup() {
+function loadCustomVocab() {
+  try {
+    const raw = localStorage.getItem('milon_baderech_custom_vocab');
+    return raw ? JSON.parse(raw) : [];
+  } catch(e) { return []; }
+}
+
+function saveCustomVocabList(list) {
+  try { localStorage.setItem('milon_baderech_custom_vocab', JSON.stringify(list)); } catch(e) {}
+}
+
+function addToCustomVocab(w, t) {
+  const list = loadCustomVocab();
+  if (!list.some(v => v.w.toLowerCase() === w.toLowerCase())) {
+    list.push({ w, t });
+    saveCustomVocabList(list);
+  }
+}
+
+function allDictEntries() {
+  return VOCAB.concat(loadCustomVocab());
+}
+
+async function onlineTranslate(text, fromLang, toLang) {
+  const url = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(text) + '&langpair=' + fromLang + '|' + toLang;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('network');
+  const data = await res.json();
+  const translated = data && data.responseData && data.responseData.translatedText;
+  if (!translated || translated.trim().toLowerCase() === text.trim().toLowerCase()) return null;
+  return translated.trim();
+}
+
+function renderDictEntry(box, v, prefix) {
+  box.innerHTML = '';
+  if (prefix) {
+    const p = document.createElement('div');
+    p.style.marginBottom = '6px';
+    p.textContent = prefix;
+    box.appendChild(p);
+  }
+  const engLine = document.createElement('div');
+  engLine.style.cssText = "font-family:'Fraunces',serif; font-size:1.15rem; font-weight:700; direction:ltr; text-align:left;";
+  engLine.textContent = v.w;
+  const hebLine = document.createElement('div');
+  hebLine.style.marginTop = '3px';
+  hebLine.textContent = 'בעברית: ' + v.t;
+  box.appendChild(engLine); box.appendChild(hebLine);
+  if (v.ex) {
+    const exLine = document.createElement('div');
+    exLine.style.cssText = "margin-top:6px; font-style:italic; direction:ltr; text-align:left; font-family:'Fraunces',serif; opacity:.85;";
+    exLine.textContent = v.ex;
+    box.appendChild(exLine);
+  }
+}
+
+function renderOnlineResult(box, q, translated, isHebrewQuery) {
+  box.innerHTML = '';
+  const note = document.createElement('div');
+  note.style.cssText = 'margin-bottom:6px; font-size:.82rem; opacity:.75;';
+  note.textContent = 'תרגום אונליין (לא מהמילון המובנה):';
+  box.appendChild(note);
+  const engWord = isHebrewQuery ? translated : q;
+  const hebWord = isHebrewQuery ? q : translated;
+  renderDictEntry(box, { w: engWord, t: hebWord }, null);
+  box.insertBefore(note, box.firstChild);
+  const saveBtn = document.createElement('button');
+  saveBtn.className = 'btn secondary';
+  saveBtn.style.cssText = 'margin-top:10px; width:100%;';
+  saveBtn.textContent = '💾 שמור למילון האישי';
+  saveBtn.onclick = () => {
+    addToCustomVocab(engWord, hebWord);
+    saveBtn.textContent = '✓ נשמר במילון האישי';
+    saveBtn.disabled = true;
+  };
+  box.appendChild(saveBtn);
+}
+
+function renderManualAddForm(box, q, isHebrewQuery) {
+  const wrap = document.createElement('div');
+  wrap.style.marginTop = '12px';
+  const engInput = document.createElement('input');
+  engInput.type = 'text'; engInput.placeholder = 'מילה באנגלית'; engInput.dir = 'ltr';
+  engInput.style.cssText = "width:100%; padding:10px 12px; border-radius:10px; border:1.5px solid var(--line); margin-bottom:8px; font-family:'Fraunces',serif; box-sizing:border-box;";
+  engInput.value = isHebrewQuery ? '' : q;
+  const hebInput = document.createElement('input');
+  hebInput.type = 'text'; hebInput.placeholder = 'תרגום בעברית'; hebInput.dir = 'rtl';
+  hebInput.style.cssText = "width:100%; padding:10px 12px; border-radius:10px; border:1.5px solid var(--line); margin-bottom:8px; box-sizing:border-box;";
+  hebInput.value = isHebrewQuery ? q : '';
+  const addBtn = document.createElement('button');
+  addBtn.className = 'btn';
+  addBtn.style.width = '100%';
+  addBtn.textContent = 'הוסף למילון האישי';
+  addBtn.onclick = () => {
+    const w = engInput.value.trim(), t = hebInput.value.trim();
+    if (!w || !t) { alert('צריך למלא גם את המילה באנגלית וגם את התרגום בעברית.'); return; }
+    addToCustomVocab(w, t);
+    addBtn.textContent = '✓ נוסף למילון האישי';
+    addBtn.disabled = true; engInput.disabled = true; hebInput.disabled = true;
+  };
+  wrap.appendChild(engInput); wrap.appendChild(hebInput); wrap.appendChild(addBtn);
+  box.appendChild(wrap);
+}
+
+async function fallbackDictLookup() {
   const input = document.getElementById('fallback-word-input');
   const box = document.getElementById('fallback-result');
   const q = input.value.trim();
@@ -1906,47 +2137,39 @@ function fallbackDictLookup() {
   box.classList.remove('hidden');
   box.innerHTML = '';
   const isHebrewQuery = /[\u0590-\u05FF]/.test(q);
-
-  const renderEntry = (v, prefix) => {
-    if (prefix) {
-      const p = document.createElement('div');
-      p.style.marginBottom = '6px';
-      p.textContent = prefix;
-      box.appendChild(p);
-    }
-    const engLine = document.createElement('div');
-    engLine.style.cssText = "font-family:'Fraunces',serif; font-size:1.15rem; font-weight:700; direction:ltr; text-align:left;";
-    engLine.textContent = v.w;
-    const hebLine = document.createElement('div');
-    hebLine.style.marginTop = '3px';
-    hebLine.textContent = 'בעברית: ' + v.t;
-    const exLine = document.createElement('div');
-    exLine.style.cssText = "margin-top:6px; font-style:italic; direction:ltr; text-align:left; font-family:'Fraunces',serif; opacity:.85;";
-    exLine.textContent = v.ex;
-    box.appendChild(engLine); box.appendChild(hebLine); box.appendChild(exLine);
-  };
+  const dict = allDictEntries();
 
   if (isHebrewQuery) {
-    const match = VOCAB.find(v => v.t.includes(q));
-    if (match) { renderEntry(match, null); return; }
-    box.textContent = 'לא מצאנו את "' + q + '" במילון המובנה (465 מילים). נסו ניסוח אחר, או תרגלו דרך "אוצר מילים".';
-    return;
+    const match = dict.find(v => v.t.includes(q));
+    if (match) { renderDictEntry(box, match, null); return; }
+  } else {
+    const qLower = q.toLowerCase();
+    const exact = dict.find(v => v.w.toLowerCase() === qLower);
+    if (exact) { renderDictEntry(box, exact, null); return; }
+    let best = null, bestDist = Infinity;
+    dict.forEach(v => {
+      const d = levenshteinDistance(qLower, v.w.toLowerCase());
+      if (d < bestDist) { bestDist = d; best = v; }
+    });
+    if (best && bestDist <= 2) {
+      renderDictEntry(box, best, 'לא מצאנו את "' + q + '" — האם התכוונת ל:');
+      return;
+    }
   }
 
-  const qLower = q.toLowerCase();
-  const exact = VOCAB.find(v => v.w.toLowerCase() === qLower);
-  if (exact) { renderEntry(exact, null); return; }
+  box.textContent = 'לא נמצא במילון המקומי — מחפש תרגום אונליין...';
+  try {
+    const translated = isHebrewQuery
+      ? await onlineTranslate(q, 'he', 'en')
+      : await onlineTranslate(q, 'en', 'he');
+    if (translated) { renderOnlineResult(box, q, translated, isHebrewQuery); return; }
+  } catch (e) { /* fall through to manual add */ }
 
-  let best = null, bestDist = Infinity;
-  VOCAB.forEach(v => {
-    const d = levenshteinDistance(qLower, v.w.toLowerCase());
-    if (d < bestDist) { bestDist = d; best = v; }
-  });
-  if (best && bestDist <= 2) {
-    renderEntry(best, 'לא מצאנו את "' + q + '" — האם התכוונת ל:');
-    return;
-  }
-  box.textContent = 'המילה "' + q + '" לא נמצאה במילון המובנה (465 מילים). נסו מילה אחרת, או תרגלו דרך "אוצר מילים".';
+  box.innerHTML = '';
+  const msg = document.createElement('div');
+  msg.textContent = 'לא הצלחנו למצוא תרגום — לא במילון המקומי ולא אונליין (יכול להיות שאין חיבור לאינטרנט). אפשר להוסיף את המילה בעצמכם למילון האישי:';
+  box.appendChild(msg);
+  renderManualAddForm(box, q, isHebrewQuery);
 }
 
 function renderAIWelcome() {
