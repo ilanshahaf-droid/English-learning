@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700&family=Assistant:wght@400;600;700&family=Fraunces:ital,wght@0,600;1,600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   :root {
     --bg: #EFF3EC; --paper: #FFFFFF; --ink: #1E2A38; --ink-soft: #52606B;
@@ -129,6 +130,32 @@
       <div id="profile-list" style="margin-bottom:18px;"></div>
       <div class="field"><label>שם משתמש חדש</label><input type="text" id="new-profile-name" placeholder="למשל: דניאל" onkeydown="if(event.key==='Enter'){event.preventDefault(); createNewProfile();}"></div>
       <button class="btn" onclick="createNewProfile()">הוסף משתמש והתחל</button>
+      <div id="cloud-account-link" class="hidden" style="margin-top:18px; text-align:center; border-top:1px solid var(--line); padding-top:14px;">
+        <p style="margin-bottom:8px;">יש לכם חשבון מסונכרן שעובד בין מכשירים?</p>
+        <button class="link-small" onclick="showCloudAuth()">התחברות / יצירת חשבון מסונכרן</button>
+      </div>
+    </div>
+
+    <div id="screen-cloud-auth" class="hidden">
+      <h2>חשבון מסונכרן ☁️</h2>
+      <p style="margin-bottom:12px;">ההתקדמות תישמר בענן ותהיה זמינה מכל מכשיר שמתחברים בו עם אותו אימייל וסיסמה.</p>
+      <div class="nav-tabs">
+        <div class="nav-tab active" id="auth-tab-login" onclick="showAuthTab('login')">התחברות</div>
+        <div class="nav-tab" id="auth-tab-signup" onclick="showAuthTab('signup')">יצירת חשבון</div>
+      </div>
+      <div id="auth-panel-login">
+        <div class="field"><label>אימייל</label><input type="email" id="login-email" dir="ltr" style="text-align:left;"></div>
+        <div class="field"><label>סיסמה</label><input type="password" id="login-password" dir="ltr" style="text-align:left;"></div>
+        <button class="btn" onclick="cloudLogIn()">התחברות</button>
+      </div>
+      <div id="auth-panel-signup" class="hidden">
+        <div class="field"><label>שם</label><input type="text" id="signup-name" placeholder="איך קוראים לכם?"></div>
+        <div class="field"><label>אימייל</label><input type="email" id="signup-email" dir="ltr" style="text-align:left;"></div>
+        <div class="field"><label>סיסמה</label><input type="password" id="signup-password" dir="ltr" style="text-align:left;" placeholder="לפחות 6 תווים"></div>
+        <button class="btn" onclick="cloudSignUp()">יצירת חשבון</button>
+      </div>
+      <div id="auth-error" class="hidden feedback-box" style="margin-top:12px;"></div>
+      <button class="link-small" onclick="showScreen('screen-profile-picker')">חזרה</button>
     </div>
 
     <div id="screen-welcome" class="hidden">
@@ -227,6 +254,7 @@
         </div>
       </div>
       <button class="link-small" onclick="switchUser()">החלף משתמש</button>
+      <button class="link-small hidden" id="cloud-signout-btn" onclick="cloudSignOut()">התנתקות מהחשבון המסונכרן</button>
       <button class="link-small" onclick="restartAll()">איפוס התקדמות ובדיקת רמה מחדש</button>
     </div>
 
@@ -495,6 +523,22 @@
 </div>
 
 <script>
+/* ---------- חשבון ענן מסונכרן (Supabase) ---------- */
+/* כדי להפעיל התחברות מסונכרנת בין מכשירים: צרו פרויקט חינמי ב-https://supabase.com,
+   הריצו את ה-SQL המצורף (טבלת progress + RLS) ב-SQL Editor,
+   והעתיקו את ה-Project URL וה-anon public key (Settings -> API) לתוך האובייקט הבא: */
+const SUPABASE_CONFIG = {
+  url: "https://pznpibrlcbjpcoxagxns.supabase.co",
+  anonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB6bnBpYnJsY2JqcGNveGFneG5zIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY5NjEzMjUsImV4cCI6MjEwMjUzNzMyNX0.dvfKlGyI1U_E7G5POQJkLn28gky7cTyJbQqT3Mie_YU"
+};
+let sb = null, cloudReady = false;
+try {
+  if (typeof supabase !== 'undefined' && SUPABASE_CONFIG.url !== 'YOUR_SUPABASE_URL') {
+    sb = supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey);
+    cloudReady = true;
+  }
+} catch(e) { cloudReady = false; }
+
 /* ---------- קטגוריות ---------- */
 const CATEGORIES = [
   {key:"colors", name:"צבעים"}, {key:"animals", name:"חיות"}, {key:"food", name:"אוכל"}, {key:"family", name:"משפחה"},
@@ -1129,8 +1173,18 @@ function loadState(id) {
 }
 function saveState() {
   if (!currentProfileId) return;
+  if (currentProfileId.indexOf('cloud:') === 0) {
+    const uid = currentProfileId.slice(6);
+    try { localStorage.setItem('milon-baderech-cloud-cache:' + uid, JSON.stringify(state)); } catch(e) {}
+    clearTimeout(cloudSaveTimer);
+    cloudSaveTimer = setTimeout(function() {
+      if (sb) sb.from('milon_baderech_progress').upsert({ user_id: uid, state: state, updated_at: new Date().toISOString() }).then(function(){});
+    }, 1200);
+    return;
+  }
   try { localStorage.setItem(stateKeyForProfile(currentProfileId), JSON.stringify(state)); } catch(e) {}
 }
+let cloudSaveTimer = null;
 let currentProfileId = null;
 let state = defaultState();
 
@@ -1219,8 +1273,130 @@ function deleteProfile(id) {
 }
 
 function switchUser() {
+  if (currentProfileId && currentProfileId.indexOf('cloud:') === 0 && sb) {
+    sb.auth.signOut();
+  }
+  currentProfileId = null;
   renderProfilePicker();
+  toggleCloudLink();
   showScreen('screen-profile-picker');
+}
+
+/* ---------- חשבון מסונכרן: התחברות / הרשמה / התנתקות ---------- */
+function toggleCloudLink() {
+  const el = document.getElementById('cloud-account-link');
+  if (el) el.classList.toggle('hidden', !cloudReady);
+}
+
+function loadCloudState(uid) {
+  return sb.from('milon_baderech_progress').select('state').eq('user_id', uid).maybeSingle().then(function(res) {
+    const defaults = defaultState();
+    if (res.data && res.data.state) {
+      const loaded = res.data.state;
+      return Object.assign({}, defaults, loaded, { highscores: Object.assign({}, defaults.highscores, loaded.highscores || {}) });
+    }
+    return defaults;
+  }).catch(function() { return defaultState(); });
+}
+
+function showCloudAuth() {
+  document.getElementById('auth-error').classList.add('hidden');
+  showAuthTab('login');
+  showScreen('screen-cloud-auth');
+}
+
+function showAuthTab(tab) {
+  document.getElementById('auth-tab-login').classList.toggle('active', tab === 'login');
+  document.getElementById('auth-tab-signup').classList.toggle('active', tab === 'signup');
+  document.getElementById('auth-panel-login').classList.toggle('hidden', tab !== 'login');
+  document.getElementById('auth-panel-signup').classList.toggle('hidden', tab !== 'signup');
+}
+
+function cloudAuthErrorMessage(e) {
+  const msg = (e && e.message) || '';
+  if (/already registered|already exists/i.test(msg)) return 'כבר יש חשבון עם האימייל הזה — נסו להתחבר במקום.';
+  if (/invalid.*email/i.test(msg)) return 'כתובת האימייל לא תקינה.';
+  if (/password.*(least|short|characters)/i.test(msg)) return 'הסיסמה קצרה מדי (לפחות 6 תווים).';
+  if (/invalid login credentials/i.test(msg)) return 'אימייל או סיסמה שגויים.';
+  if (/rate limit|too many/i.test(msg)) return 'יותר מדי ניסיונות — נסו שוב בעוד כמה דקות.';
+  return msg ? ('משהו השתבש: ' + msg) : 'משהו השתבש, נסו שוב.';
+}
+
+function cloudSignUp() {
+  const err = document.getElementById('auth-error');
+  err.classList.add('hidden');
+  if (!cloudReady) { err.classList.remove('hidden'); err.textContent = 'חשבון מסונכרן טרם הוגדר באפליקציה הזו.'; return; }
+  const name = document.getElementById('signup-name').value.trim();
+  const email = document.getElementById('signup-email').value.trim();
+  const password = document.getElementById('signup-password').value;
+  if (!name || !email || !password) { err.classList.remove('hidden'); err.textContent = 'צריך למלא שם, אימייל וסיסמה.'; return; }
+  sb.auth.signUp({ email: email, password: password, options: { data: { display_name: name } } }).then(function(res) {
+    if (res.error) throw res.error;
+    if (!res.data.session) {
+      err.classList.remove('hidden');
+      err.textContent = 'נשלח מייל אישור לכתובת שהזנתם — אשרו אותו ואז התחברו עם אותו אימייל וסיסמה.';
+      showAuthTab('login');
+      return;
+    }
+    const uid = res.data.user.id;
+    const initial = defaultState();
+    initial.profile.name = name;
+    return sb.from('milon_baderech_progress').upsert({ user_id: uid, state: initial }).then(function(ins) {
+      if (ins.error) throw ins.error;
+      currentProfileId = 'cloud:' + uid;
+      state = initial;
+      updateStreak();
+      const nameField = document.getElementById('profile-name');
+      if (nameField) nameField.value = name;
+      showScreen('screen-profile');
+    });
+  }).catch(function(e) {
+    err.classList.remove('hidden');
+    err.textContent = cloudAuthErrorMessage(e);
+  });
+}
+
+function cloudLogIn() {
+  const err = document.getElementById('auth-error');
+  err.classList.add('hidden');
+  if (!cloudReady) { err.classList.remove('hidden'); err.textContent = 'חשבון מסונכרן טרם הוגדר באפליקציה הזו.'; return; }
+  const email = document.getElementById('login-email').value.trim();
+  const password = document.getElementById('login-password').value;
+  if (!email || !password) { err.classList.remove('hidden'); err.textContent = 'צריך למלא אימייל וסיסמה.'; return; }
+  sb.auth.signInWithPassword({ email: email, password: password }).then(function(res) {
+    if (res.error) throw res.error;
+    const uid = res.data.user.id;
+    return loadCloudState(uid).then(function(st) {
+      currentProfileId = 'cloud:' + uid;
+      state = st;
+      updateStreak();
+      if (state.level) { goHome(); } else { showScreen('screen-welcome'); }
+    });
+  }).catch(function(e) {
+    err.classList.remove('hidden');
+    err.textContent = cloudAuthErrorMessage(e);
+  });
+}
+
+function cloudSignOut() {
+  if (sb) sb.auth.signOut();
+  currentProfileId = null;
+  routeLocalProfiles();
+}
+
+function routeLocalProfiles() {
+  toggleCloudLink();
+  const profiles = loadProfilesList();
+  const activeId = getActiveProfileId();
+  if (activeId && profiles.some(p => p.id === activeId)) {
+    currentProfileId = activeId;
+    state = loadState(activeId);
+    updateStreak();
+    if (state.level) { goHome(); } else { showScreen('screen-welcome'); }
+  } else {
+    renderProfilePicker();
+    showScreen('screen-profile-picker');
+  }
 }
 
 function todayStr() { return new Date().toISOString().slice(0,10); }
@@ -1252,16 +1428,28 @@ function showScreen(id) {
 
 window.onload = function() {
   migrateLegacyStateIfNeeded();
-  const profiles = loadProfilesList();
-  const activeId = getActiveProfileId();
-  if (activeId && profiles.some(p => p.id === activeId)) {
-    currentProfileId = activeId;
-    state = loadState(activeId);
-    updateStreak();
-    if (state.level) { goHome(); } else { showScreen('screen-welcome'); }
+  if (cloudReady) {
+    sb.auth.getSession().then(function(res) {
+      const session = res.data && res.data.session;
+      if (session && session.user) {
+        loadCloudState(session.user.id).then(function(st) {
+          currentProfileId = 'cloud:' + session.user.id;
+          state = st;
+          updateStreak();
+          if (state.level) { goHome(); } else { showScreen('screen-welcome'); }
+        });
+      } else {
+        routeLocalProfiles();
+      }
+    });
+    sb.auth.onAuthStateChange(function(event) {
+      if (event === 'SIGNED_OUT' && currentProfileId && currentProfileId.indexOf('cloud:') === 0) {
+        currentProfileId = null;
+        routeLocalProfiles();
+      }
+    });
   } else {
-    renderProfilePicker();
-    showScreen('screen-profile-picker');
+    routeLocalProfiles();
   }
 };
 
@@ -1392,6 +1580,8 @@ function goHome() {
   document.getElementById('home-greeting').textContent = state.profile.name ? ("שלום, " + state.profile.name + "!") : "שלום!";
   document.getElementById('home-mastered').textContent = Object.values(state.mastered).filter(v => v).length;
   document.getElementById('home-streak').textContent = state.streak;
+  const signoutBtn = document.getElementById('cloud-signout-btn');
+  if (signoutBtn) signoutBtn.classList.toggle('hidden', !(currentProfileId && currentProfileId.indexOf('cloud:') === 0));
   showScreen('screen-home');
 }
 
