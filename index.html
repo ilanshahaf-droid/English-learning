@@ -102,6 +102,12 @@
   .spell-example .heb { font-size:1.15rem; font-weight:700; color:var(--teal-dark); margin-bottom:6px; }
   .spell-example .sent { font-size:.88rem; color:var(--ink-soft); direction:ltr; }
   .feedback-box { background:var(--bg); border-right:4px solid var(--gold); border-radius:10px; padding:14px 16px; margin-bottom:16px; font-size:.9rem; }
+  .wg-table { display:grid; gap:4px; margin-bottom:10px; }
+  .wg-cell { background:var(--bg); border:1.5px solid var(--line); border-radius:8px; min-height:48px; display:flex; align-items:center; justify-content:center; font-size:.78rem; text-align:center; padding:2px; word-break:break-word; direction:ltr; }
+  .wg-cell.given { background:#DCEEE6; border-color:var(--teal); font-weight:700; }
+  .wg-cell select { width:100%; height:100%; border:none; background:transparent; font-size:.76rem; text-align:center; direction:ltr; border-radius:6px; }
+  .wg-cell.correct { border-color:var(--teal); background:#DCEEE6; }
+  .wg-cell.wrong { border-color:var(--coral); background:#FBE2DE; }
   .speak-btn { display:inline-block; margin-top:8px; background:var(--paper); border:1.5px solid var(--teal); color:var(--teal-dark); border-radius:999px; padding:6px 16px; font-size:.85rem; font-weight:700; cursor:pointer; font-family:'Assistant',sans-serif; }
   #ai-chat-log { max-height:48vh; overflow-y:auto; margin-bottom:14px; padding-inline:2px; }
   .ai-bubble-row { display:flex; margin-bottom:10px; }
@@ -349,6 +355,18 @@
           <div class="txt"><div class="title">משחק הפכים</div><div class="sub">מה ההפך של המילה?</div></div>
           <div class="icon">🔄</div>
         </div>
+        <div class="module-card" onclick="startWhWords()">
+          <div class="txt"><div class="title">מילות שאלה</div><div class="sub">התאימו כל מילת שאלה לתרגום שלה</div></div>
+          <div class="icon">❓</div>
+        </div>
+        <div class="module-card" onclick="showUnscrambleCategories()">
+          <div class="txt"><div class="title">פענחו את המילה</div><div class="sub">סדרו את האותיות וגלו את המילה</div></div>
+          <div class="icon">🔤</div>
+        </div>
+        <div class="module-card" onclick="showWordGridCategories()">
+          <div class="txt"><div class="title">סודוקו מילים</div><div class="sub">מלאו את הריבועים החסרים במילים הנכונות</div></div>
+          <div class="icon">🔢</div>
+        </div>
       </div>
       <button class="link-small" onclick="goHome()">חזרה לעמוד הבית</button>
     </div>
@@ -450,6 +468,77 @@
       <div id="opp-options"></div>
     </div>
 
+    <div id="screen-whwords" class="hidden">
+      <div class="progress-bar"><div class="progress-fill" id="wh-progress"></div></div>
+      <h2 id="wh-question"></h2>
+      <div id="wh-options"></div>
+      <button class="link-small" onclick="showGamesHub()">חזרה למשחקים</button>
+    </div>
+
+    <div id="screen-whwords-done" class="hidden" style="text-align:center;">
+      <div class="badge">סיום!</div>
+      <h1 id="wh-done-title"></h1>
+      <div class="feedback-box" id="wh-done-feedback"></div>
+      <div class="btn-row">
+        <button class="btn secondary" onclick="showGamesHub()">משחקים נוספים</button>
+        <button class="btn" onclick="startWhWords()">שוב</button>
+      </div>
+    </div>
+
+    <div id="screen-unscramble-categories" class="hidden">
+      <h2>פענחו את המילה — בחרו נושא</h2>
+      <div class="module-grid" id="unscramble-cat-grid"></div>
+      <button class="link-small" onclick="showGamesHub()">חזרה למשחקים</button>
+    </div>
+
+    <div id="screen-unscramble" class="hidden">
+      <div class="progress-bar"><div class="progress-fill" id="unscr-progress"></div></div>
+      <div class="spell-example">
+        <div class="heb" id="unscr-heb"></div>
+        <div class="sent" id="unscr-scrambled" style="font-size:1.4rem; letter-spacing:4px; font-weight:800; direction:ltr;"></div>
+      </div>
+      <div class="field"><input type="text" id="unscr-input" placeholder="הקלידו את המילה המפוענחת" autocomplete="off"></div>
+      <button class="btn" id="unscr-check-btn" onclick="checkUnscramble()">בדוק</button>
+      <div id="unscr-feedback" style="margin-top:10px; font-weight:700; text-align:center;"></div>
+    </div>
+
+    <div id="screen-unscramble-done" class="hidden" style="text-align:center;">
+      <div class="badge">סיום!</div>
+      <h1 id="unscr-done-title"></h1>
+      <div class="feedback-box" id="unscr-done-feedback"></div>
+      <div class="btn-row">
+        <button class="btn secondary" onclick="showGamesHub()">משחקים נוספים</button>
+        <button class="btn" onclick="startUnscramble(currentUnscrambleCat)">שוב</button>
+      </div>
+    </div>
+
+    <div id="screen-wordgrid-categories" class="hidden">
+      <h2>סודוקו מילים — בחרו נושא</h2>
+      <div class="module-grid" id="wordgrid-cat-grid"></div>
+      <button class="link-small" onclick="showGamesHub()">חזרה למשחקים</button>
+    </div>
+
+    <div id="screen-wordgrid" class="hidden">
+      <h2 style="margin-bottom:6px;">סודוקו מילים</h2>
+      <div style="font-size:.82rem; color:var(--ink-soft); margin-bottom:12px;">מלאו כל תא ריק כך שכל מילה תופיע פעם אחת בכל שורה ובכל טור.</div>
+      <div id="wordgrid-table"></div>
+      <div class="btn-row" style="margin-top:14px;">
+        <button class="btn" onclick="checkWordGrid()">בדוק</button>
+      </div>
+      <div id="wordgrid-feedback" style="margin-top:10px; font-weight:700; text-align:center;"></div>
+      <button class="link-small" onclick="showGamesHub()">חזרה למשחקים</button>
+    </div>
+
+    <div id="screen-wordgrid-done" class="hidden" style="text-align:center;">
+      <div class="badge">סיום!</div>
+      <h1 id="wordgrid-done-title"></h1>
+      <div class="feedback-box" id="wordgrid-done-feedback"></div>
+      <div class="btn-row">
+        <button class="btn secondary" onclick="showGamesHub()">משחקים נוספים</button>
+        <button class="btn" onclick="startWordGrid(currentWordGridCat)">שוב</button>
+      </div>
+    </div>
+
     <div id="screen-opposites-done" class="hidden" style="text-align:center;">
       <div class="badge">סיום!</div>
       <h1 id="opp-done-title"></h1>
@@ -493,7 +582,7 @@
 
       <div id="ai-fallback" class="hidden">
         <h3 style="margin-bottom:6px;">📖 מילון מקומי (בלי AI)</h3>
-        <p style="margin-bottom:10px;">כתבו מילה באנגלית או בעברית. אם היא מתוך 465 המילים שבאפליקציה — תקבלו תרגום ודוגמה מיד. אם לא, האפליקציה תנסה לחפש תרגום אונליין (דורש חיבור לאינטרנט, לא ל-AI), ותוכלו לשמור אותה למילון האישי שלכם לפעם הבאה — או להוסיף תרגום בעצמכם.</p>
+        <p style="margin-bottom:10px;">כתבו מילה באנגלית או בעברית. אם היא מתוך <span id="fallback-vocab-count"></span> המילים שבאפליקציה — תקבלו תרגום ודוגמה מיד. אם לא, האפליקציה תנסה לחפש תרגום אונליין (דורש חיבור לאינטרנט, לא ל-AI), ותוכלו לשמור אותה למילון האישי שלכם לפעם הבאה — או להוסיף תרגום בעצמכם.</p>
         <div class="field" style="margin-bottom:8px;">
           <input type="text" id="fallback-word-input" placeholder="כתבו מילה באנגלית או בעברית..." dir="auto" style="font-family:'Assistant',sans-serif;" onkeydown="if(event.key==='Enter'){event.preventDefault(); fallbackDictLookup();}">
         </div>
@@ -544,7 +633,7 @@ const CATEGORIES = [
   {key:"colors", name:"צבעים"}, {key:"animals", name:"חיות"}, {key:"food", name:"אוכל"}, {key:"family", name:"משפחה"},
   {key:"home", name:"בית"}, {key:"nature", name:"טבע"}, {key:"travel", name:"נסיעות"},
   {key:"work", name:"עבודה ולימודים"}, {key:"feelings", name:"רגשות"}, {key:"numbers", name:"מספרים וזמן"}, {key:"body", name:"גוף האדם"},
-  {key:"general", name:"כללי"}
+  {key:"questions", name:"מילות שאלה"}, {key:"general", name:"כללי"}
 ];
 
 /* ---------- מאגר אוצר מילים (8 נושאים x 3 רמות) ---------- */
@@ -1029,6 +1118,26 @@ const VOCAB = [
   {w:"tie",t:"עניבה",ex:"He wore a blue tie to the meeting.",lvl:2,cat:"general"},
   {w:"win",t:"לנצח",ex:"Our team wants to win the game.",lvl:1,cat:"general"},
   {w:"woman",t:"אישה",ex:"The woman is walking her dog.",lvl:1,cat:"general"},
+  // animals - pets (new)
+  {w:"hamster",t:"אוגר",ex:"My hamster runs on its wheel at night.",lvl:1,cat:"animals"},
+  {w:"goldfish",t:"דג זהב",ex:"The goldfish swims in a small bowl.",lvl:2,cat:"animals"},
+  {w:"puppy",t:"גור כלבים",ex:"The puppy chased its tail in circles.",lvl:1,cat:"animals"},
+  {w:"mouse",t:"עכבר",ex:"A small mouse ran across the floor.",lvl:1,cat:"animals"},
+  {w:"parrot",t:"תוכי",ex:"The parrot can say a few words.",lvl:2,cat:"animals"},
+  {w:"snake",t:"נחש",ex:"The snake moved quietly through the grass.",lvl:2,cat:"animals"},
+  // food / nature - summer words (new)
+  {w:"ice cream",t:"גלידה",ex:"We ate ice cream at the beach.",lvl:1,cat:"food"},
+  {w:"watermelon",t:"אבטיח",ex:"Watermelon is my favorite summer fruit.",lvl:1,cat:"food"},
+  {w:"beach",t:"חוף ים",ex:"We spent the whole day at the beach.",lvl:1,cat:"nature"},
+  // question words - Wh Words (new)
+  {w:"who",t:"מי",ex:"Who is your best friend?",lvl:1,cat:"questions"},
+  {w:"what",t:"מה",ex:"What is your favorite color?",lvl:1,cat:"questions"},
+  {w:"where",t:"איפה",ex:"Where do you live?",lvl:1,cat:"questions"},
+  {w:"when",t:"מתי",ex:"When is your birthday?",lvl:1,cat:"questions"},
+  {w:"which",t:"איזה",ex:"Which book do you want to read?",lvl:1,cat:"questions"},
+  {w:"why",t:"למה",ex:"Why are you laughing?",lvl:1,cat:"questions"},
+  {w:"how",t:"איך",ex:"How do you make a sandwich?",lvl:1,cat:"questions"},
+  {w:"how many",t:"כמה",ex:"How many apples do you have?",lvl:2,cat:"questions"},
 ];
 
 /* ---------- הגדרת רמות התחלתיות (tiers) ---------- */
@@ -1158,7 +1267,7 @@ function getActiveProfileId() { try { return localStorage.getItem(ACTIVE_PROFILE
 function setActiveProfileId(id) { try { localStorage.setItem(ACTIVE_PROFILE_KEY, id || ''); } catch(e) {} }
 
 function defaultState() {
-  return { profile:{name:"",age:""}, level:null, tier:null, mastered:{}, categoryStats:{}, highscores:{speed:0,spelling:0,matchingBestMoves:null,listening:0,sentence:0,opposites:0}, streak:0, lastVisit:null, badgesSeen:[] };
+  return { profile:{name:"",age:""}, level:null, tier:null, mastered:{}, categoryStats:{}, highscores:{speed:0,spelling:0,matchingBestMoves:null,listening:0,sentence:0,opposites:0,whwords:0,unscramble:0,wordgrid:0}, streak:0, lastVisit:null, badgesSeen:[] };
 }
 function loadState(id) {
   const defaults = defaultState();
@@ -2040,6 +2149,232 @@ function finishOpposites() {
   showScreen('screen-opposites-done');
 }
 
+/* ---------- משחק מילות שאלה (Wh Words) ---------- */
+let whList = [], whIndex = 0, whScore = 0;
+function startWhWords() {
+  const pool = VOCAB.filter(v => v.cat === 'questions');
+  whList = pool.sort(() => Math.random()-0.5);
+  whIndex = 0; whScore = 0;
+  showScreen('screen-whwords');
+  renderWhQuestion();
+}
+function renderWhQuestion() {
+  const item = whList[whIndex];
+  document.getElementById('wh-progress').style.width = (whIndex / whList.length * 100) + '%';
+  const qEl = document.getElementById('wh-question');
+  qEl.innerHTML = '';
+  qEl.appendChild(document.createTextNode('איך אומרים '));
+  const hebSpan = document.createElement('span');
+  hebSpan.className = 'eng';
+  hebSpan.textContent = "'" + item.t + "'";
+  qEl.appendChild(hebSpan);
+  qEl.appendChild(document.createTextNode(' באנגלית?'));
+  const optsDiv = document.getElementById('wh-options');
+  optsDiv.innerHTML = '';
+  const wrongOpts = VOCAB.filter(v => v.cat === 'questions' && v.w !== item.w).sort(() => Math.random()-0.5).slice(0,3).map(v => v.w);
+  const opts = [item.w, ...wrongOpts].sort(() => Math.random()-0.5);
+  opts.forEach(opt => {
+    const b = document.createElement('button');
+    b.className = 'option'; b.textContent = opt;
+    b.onclick = () => {
+      const buttons = document.querySelectorAll('#wh-options .option');
+      buttons.forEach(bb => bb.onclick = null);
+      if (opt === item.w) { whScore++; b.classList.add('correct'); }
+      else {
+        b.classList.add('wrong');
+        buttons.forEach(bb => { if (bb.textContent === item.w) bb.classList.add('correct'); });
+      }
+      setTimeout(() => {
+        whIndex++;
+        if (whIndex < whList.length) renderWhQuestion(); else finishWhWords();
+      }, 800);
+    };
+    optsDiv.appendChild(b);
+  });
+}
+function finishWhWords() {
+  document.getElementById('wh-progress').style.width = '100%';
+  const isNewHigh = whScore > state.highscores.whwords;
+  if (isNewHigh) { state.highscores.whwords = whScore; saveState(); }
+  document.getElementById('wh-done-title').textContent = whScore + " מתוך " + whList.length + " נכונות";
+  document.getElementById('wh-done-feedback').textContent = isNewHigh ? "שיא חדש! כל הכבוד." : ("השיא שלכם הוא " + state.highscores.whwords + " — המשיכו לתרגל.");
+  showScreen('screen-whwords-done');
+}
+
+/* ---------- משחק פענוח מילים (Unscramble) ---------- */
+let unscrambleList = [], unscrambleIndex = 0, unscrambleScore = 0, currentUnscrambleCat = null;
+function showUnscrambleCategories() {
+  const grid = document.getElementById('unscramble-cat-grid');
+  grid.innerHTML = '';
+  CATEGORIES.forEach(c => {
+    const count = VOCAB.filter(v => v.cat === c.key && v.w.indexOf(' ') === -1 && v.w.length >= 3 && v.w.length <= 8).length;
+    if (count < 4) return;
+    const card = document.createElement('div');
+    card.className = 'module-card';
+    card.onclick = () => startUnscramble(c.key);
+    card.innerHTML = '<div class="txt"><div class="title">' + c.name + '</div><div class="sub">' + count + ' מילים</div></div><div class="icon">🔤</div>';
+    grid.appendChild(card);
+  });
+  showScreen('screen-unscramble-categories');
+}
+function scrambleWord(w) {
+  let letters = w.split('');
+  let scrambled;
+  do {
+    scrambled = letters.slice().sort(() => Math.random()-0.5).join('');
+  } while (scrambled === w && letters.length > 1);
+  return scrambled;
+}
+function startUnscramble(catKey) {
+  currentUnscrambleCat = catKey;
+  const pool = VOCAB.filter(v => v.cat === catKey && v.w.indexOf(' ') === -1 && v.w.length >= 3 && v.w.length <= 8);
+  unscrambleList = pool.sort(() => Math.random()-0.5).slice(0, 8).map(v => ({ w: v.w, t: v.t, scrambled: scrambleWord(v.w) }));
+  unscrambleIndex = 0; unscrambleScore = 0;
+  showScreen('screen-unscramble');
+  renderUnscrambleQuestion();
+}
+function renderUnscrambleQuestion() {
+  const item = unscrambleList[unscrambleIndex];
+  document.getElementById('unscr-progress').style.width = (unscrambleIndex / unscrambleList.length * 100) + '%';
+  document.getElementById('unscr-heb').textContent = item.t;
+  document.getElementById('unscr-scrambled').textContent = item.scrambled.toUpperCase();
+  document.getElementById('unscr-input').value = '';
+  document.getElementById('unscr-feedback').textContent = '';
+  document.getElementById('unscr-input').disabled = false;
+  document.getElementById('unscr-input').focus();
+}
+function checkUnscramble() {
+  const item = unscrambleList[unscrambleIndex];
+  const input = document.getElementById('unscr-input');
+  if (input.disabled) return;
+  const answer = input.value.trim().toLowerCase();
+  const fb = document.getElementById('unscr-feedback');
+  input.disabled = true;
+  if (answer === item.w.toLowerCase()) {
+    unscrambleScore++;
+    fb.style.color = 'var(--teal)';
+    fb.textContent = 'נכון! ✓';
+  } else {
+    fb.style.color = 'var(--coral)';
+    fb.textContent = 'התשובה הנכונה: ' + item.w;
+  }
+  setTimeout(() => {
+    unscrambleIndex++;
+    if (unscrambleIndex < unscrambleList.length) { renderUnscrambleQuestion(); } else { finishUnscramble(); }
+  }, 1100);
+}
+function finishUnscramble() {
+  document.getElementById('unscr-progress').style.width = '100%';
+  const isNewHigh = unscrambleScore > state.highscores.unscramble;
+  if (isNewHigh) { state.highscores.unscramble = unscrambleScore; saveState(); }
+  document.getElementById('unscr-done-title').textContent = unscrambleScore + " מתוך " + unscrambleList.length + " נכונות";
+  document.getElementById('unscr-done-feedback').textContent = isNewHigh ? "שיא חדש! כל הכבוד." : ("השיא שלכם הוא " + state.highscores.unscramble + " — המשיכו לתרגל.");
+  showScreen('screen-unscramble-done');
+}
+
+/* ---------- משחק סודוקו מילים (Word Grid) ---------- */
+let wordGridSize = 4, wordGridWords = [], wordGridSolution = [], wordGridGiven = [], currentWordGridCat = null;
+function showWordGridCategories() {
+  const grid = document.getElementById('wordgrid-cat-grid');
+  grid.innerHTML = '';
+  CATEGORIES.forEach(c => {
+    const count = VOCAB.filter(v => v.cat === c.key).length;
+    if (count < 4) return;
+    const card = document.createElement('div');
+    card.className = 'module-card';
+    card.onclick = () => startWordGrid(c.key);
+    card.innerHTML = '<div class="txt"><div class="title">' + c.name + '</div><div class="sub">' + count + ' מילים</div></div><div class="icon">🔢</div>';
+    grid.appendChild(card);
+  });
+  showScreen('screen-wordgrid-categories');
+}
+function shuffleArr(arr) { return arr.slice().sort(() => Math.random()-0.5); }
+function startWordGrid(catKey) {
+  currentWordGridCat = catKey;
+  const pool = shuffleArr(VOCAB.filter(v => v.cat === catKey).map(v => v.w));
+  wordGridSize = pool.length >= 6 ? 6 : 4;
+  wordGridWords = pool.slice(0, wordGridSize);
+  // build a valid Latin square by cyclic rotation of the word list
+  let grid = [];
+  for (let r = 0; r < wordGridSize; r++) {
+    const row = [];
+    for (let c = 0; c < wordGridSize; c++) {
+      row.push(wordGridWords[(c + r) % wordGridSize]);
+    }
+    grid.push(row);
+  }
+  // shuffle row order and column order (stays a valid Latin square)
+  const rowOrder = shuffleArr([...Array(wordGridSize).keys()]);
+  const colOrder = shuffleArr([...Array(wordGridSize).keys()]);
+  const shuffledGrid = rowOrder.map(r => colOrder.map(c => grid[r][c]));
+  wordGridSolution = shuffledGrid;
+  // decide which cells are given (about 45%) vs hidden
+  wordGridGiven = shuffledGrid.map(row => row.map(() => Math.random() < 0.45));
+  // guarantee at least one given cell per row and column so puzzle isn't too sparse
+  for (let r = 0; r < wordGridSize; r++) {
+    if (!wordGridGiven[r].some(g => g)) wordGridGiven[r][Math.floor(Math.random()*wordGridSize)] = true;
+  }
+  for (let c = 0; c < wordGridSize; c++) {
+    if (!wordGridGiven.some(row => row[c])) wordGridGiven[Math.floor(Math.random()*wordGridSize)][c] = true;
+  }
+  showScreen('screen-wordgrid');
+  renderWordGrid();
+}
+function renderWordGrid() {
+  const table = document.getElementById('wordgrid-table');
+  table.className = 'wg-table';
+  table.style.gridTemplateColumns = 'repeat(' + wordGridSize + ', 1fr)';
+  table.innerHTML = '';
+  document.getElementById('wordgrid-feedback').textContent = '';
+  for (let r = 0; r < wordGridSize; r++) {
+    for (let c = 0; c < wordGridSize; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'wg-cell';
+      if (wordGridGiven[r][c]) {
+        cell.classList.add('given');
+        cell.textContent = wordGridSolution[r][c];
+      } else {
+        const sel = document.createElement('select');
+        sel.id = 'wg-' + r + '-' + c;
+        const blankOpt = document.createElement('option');
+        blankOpt.value = ''; blankOpt.textContent = '—';
+        sel.appendChild(blankOpt);
+        shuffleArr(wordGridWords).forEach(w => {
+          const opt = document.createElement('option');
+          opt.value = w; opt.textContent = w;
+          sel.appendChild(opt);
+        });
+        cell.appendChild(sel);
+      }
+      table.appendChild(cell);
+    }
+  }
+}
+function checkWordGrid() {
+  let total = 0, correct = 0;
+  for (let r = 0; r < wordGridSize; r++) {
+    for (let c = 0; c < wordGridSize; c++) {
+      if (wordGridGiven[r][c]) continue;
+      total++;
+      const sel = document.getElementById('wg-' + r + '-' + c);
+      const cellEl = sel.parentElement;
+      cellEl.classList.remove('correct', 'wrong');
+      if (sel.value === wordGridSolution[r][c]) { correct++; cellEl.classList.add('correct'); }
+      else { cellEl.classList.add('wrong'); }
+    }
+  }
+  const fb = document.getElementById('wordgrid-feedback');
+  const isNewHigh = correct > state.highscores.wordgrid;
+  if (isNewHigh) { state.highscores.wordgrid = correct; saveState(); }
+  if (correct === total) {
+    fb.style.color = 'var(--teal)';
+    fb.textContent = 'מעולה! פתרתם את כל הסודוקו (' + correct + '/' + total + ') ✓';
+  } else {
+    fb.style.color = 'var(--coral)';
+    fb.textContent = correct + ' מתוך ' + total + ' נכונות — נסו שוב את התאים האדומים.';
+  }
+}
+
 /* ---------- קריאת טקסטים ---------- */
 const READING = {
   1: [{
@@ -2188,6 +2523,8 @@ async function showAIChat() {
   const voiceRow = document.getElementById('ai-voice-toggle-row');
   unavail.classList.add('hidden');
   if ('speechSynthesis' in window) voiceRow.classList.remove('hidden');
+  const countEl = document.getElementById('fallback-vocab-count');
+  if (countEl) countEl.textContent = VOCAB.length;
   const sample = await ensureAISample();
   if (!sample) {
     unavail.classList.remove('hidden');
