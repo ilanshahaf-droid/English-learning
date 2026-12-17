@@ -1383,7 +1383,7 @@ function deleteProfile(id) {
 
 function switchUser() {
   if (currentProfileId && currentProfileId.indexOf('cloud:') === 0 && sb) {
-    sb.auth.signOut();
+    sb.auth.signOut({ scope: 'local' });
   }
   currentProfileId = null;
   renderProfilePicker();
@@ -1488,7 +1488,7 @@ function cloudLogIn() {
 }
 
 function cloudSignOut() {
-  if (sb) sb.auth.signOut();
+  if (sb) sb.auth.signOut({ scope: 'local' });
   currentProfileId = null;
   routeLocalProfiles();
 }
